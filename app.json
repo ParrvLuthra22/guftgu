@@ -7,7 +7,8 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.parrvluthra.guftgu"
     },
     "android": {
       "adaptiveIcon": {
@@ -20,7 +21,14 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Guftgu listens while you practise your pitch. Speech is recognised on your phone.",
+          "speechRecognitionPermission": "Guftgu turns your voice into text on your phone so it can interrupt you when you get vague."
+        }
+      ]
     ],
     "backgroundColor": "#0a0a0a"
   }
