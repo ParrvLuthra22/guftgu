@@ -27,8 +27,17 @@
           "microphonePermission": "Guftgu listens while you practise your pitch. Speech is recognised on your phone.",
           "speechRecognitionPermission": "Guftgu turns your voice into text on your phone so it can interrupt you when you get vague."
         }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#f3a860",
+          "image": "./assets/splash-mark.png",
+          "imageWidth": 200,
+          "resizeMode": "contain"
+        }
       ]
     ],
-    "backgroundColor": "#0a0a0a"
+    "backgroundColor": "#131211"
   }
 }
