@@ -3,7 +3,9 @@ import { todaysQuestion } from '../session';
 import { colors } from '../theme';
 import { Button, Heading, LinkButton, T, TopBar } from '../ui';
 
-export function Home({ onStart, onSetup, onHistory }: { onStart: () => void; onSetup: () => void; onHistory: () => void }) {
+type Props = { onStart: () => void; onSetup: () => void; onHistory: () => void; onSpeechCheck?: () => void };
+
+export function Home({ onStart, onSetup, onHistory, onSpeechCheck }: Props) {
   return (
     <>
       <TopBar left="Guftgu" right="History" onRight={onHistory} />
@@ -16,6 +18,7 @@ export function Home({ onStart, onSetup, onHistory }: { onStart: () => void; onS
         <View style={{ gap: 6 }}>
           <Button label="Start" onPress={onStart} />
           <LinkButton label="Practise a full pitch" onPress={onSetup} />
+          {__DEV__ && onSpeechCheck && <LinkButton label="Speech check (development)" onPress={onSpeechCheck} />}
         </View>
       </ScrollView>
     </>

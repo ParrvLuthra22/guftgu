@@ -14,6 +14,7 @@ import { Microphone } from './src/screens/opening/Microphone';
 import { Moment } from './src/screens/opening/Moment';
 import { History, Transcript, Verdict } from './src/screens/Review';
 import { Setup } from './src/screens/Setup';
+import { SpeechCheck } from './src/screens/SpeechCheck';
 import { Talk } from './src/screens/Talk';
 import { daily, Mode, pitch, Result, Script } from './src/session';
 import { colors } from './src/theme';
@@ -22,7 +23,7 @@ import { colors } from './src/theme';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 type Opening = 'launch' | 'moment' | 'ask' | 'microphone';
-type Screen = Opening | 'home' | 'setup' | 'talk' | 'verdict' | 'transcript' | 'history';
+type Screen = Opening | 'speechcheck' | 'home' | 'setup' | 'talk' | 'verdict' | 'transcript' | 'history';
 const isOpening = (s: Screen): s is Opening => s === 'launch' || s === 'moment' || s === 'ask' || s === 'microphone';
 
 export default function App() {
@@ -100,7 +101,8 @@ function Root() {
 
           {!isOpening(screen) && (
             <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg, paddingHorizontal: 24, paddingBottom: 8 }}>
-              {screen === 'home' && <Home onStart={() => start(daily)} onSetup={() => setScreen('setup')} onHistory={() => setScreen('history')} />}
+              {screen === 'home' && <Home onStart={() => start(daily)} onSetup={() => setScreen('setup')} onHistory={() => setScreen('history')} onSpeechCheck={() => setScreen('speechcheck')} />}
+              {screen === 'speechcheck' && <SpeechCheck onBack={() => setScreen('home')} />}
               {screen === 'setup' && <Setup mode={mode} setMode={setMode} onStart={() => start(pitch)} onClose={() => setScreen('home')} />}
               {screen === 'talk' && (
                 <Talk
