@@ -41,7 +41,8 @@ export function Ask({ onTalk, onLook }: { onTalk: () => void; onLook: () => void
           </Txt>
         </View>
 
-        <View style={{ flexGrow: 1, flexShrink: 1, minHeight: 36, maxHeight: 104 }} />
+        {/* 86, not 104: the design's 104 is to the bars, and the 132 high button ring starts 18 above them. */}
+        <View style={{ flexGrow: 1, flexShrink: 1, minHeight: 30, maxHeight: 86 }} />
 
         {/* A row of bars that breathe, with the mic button sitting in a gap cut out of the middle. */}
         <View style={{ height: 132, alignItems: 'center', justifyContent: 'center', marginHorizontal: -space.openingMargin }}>
