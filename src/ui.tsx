@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { ReactNode, useEffect, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, TextProps, View } from 'react-native';
+import { ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, TextProps, View } from 'react-native';
 import { colors, fonts } from './theme';
 
 export function T({ style, ...props }: TextProps) {
@@ -53,15 +53,7 @@ export function LinkButton({ label, onPress }: { label: string; onPress: () => v
 
 export const Rule = ({ children }: { children?: ReactNode }) => <View style={styles.rule}>{children}</View>;
 
-export function useReduceMotion() {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduce);
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
-    return () => sub.remove();
-  }, []);
-  return reduce;
-}
+export { useReduceMotion } from './useReduceMotion';
 
 const styles = StyleSheet.create({
   text: { color: colors.text, fontFamily: fonts.regular, fontSize: 17 },
