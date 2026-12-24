@@ -1,7 +1,5 @@
-import { InstrumentSans_400Regular, InstrumentSans_500Medium, InstrumentSans_600SemiBold, useFonts } from '@expo-google-fonts/instrument-sans';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Home } from './src/screens/Home';
 import { History, Transcript, Verdict } from './src/screens/Review';
@@ -13,7 +11,6 @@ import { colors } from './src/theme';
 type Screen = 'home' | 'setup' | 'talk' | 'verdict' | 'transcript' | 'history';
 
 export default function App() {
-  const [ready, failed] = useFonts({ InstrumentSans_400Regular, InstrumentSans_500Medium, InstrumentSans_600SemiBold });
   const [screen, setScreen] = useState<Screen>('home');
   const [script, setScript] = useState<Script>(daily);
   const [mode, setMode] = useState<Mode>('direct');
@@ -23,8 +20,6 @@ export default function App() {
     setScript(s);
     setScreen('talk');
   };
-
-  if (!ready && !failed) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
 
   return (
     <SafeAreaProvider style={{ backgroundColor: colors.bg }}>
