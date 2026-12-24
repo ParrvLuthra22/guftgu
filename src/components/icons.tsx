@@ -22,7 +22,7 @@ const paths = {
 
 export type IconName = keyof typeof paths;
 
-export function Icon({ name, size = 22, color }: { name: IconName; size?: number; color: string }) {
+export function Icon({ name, size = 22, color, stroke = 1.9 }: { name: IconName; size?: number; color: string; stroke?: number }) {
   return (
     <Svg
       width={size}
@@ -30,7 +30,7 @@ export function Icon({ name, size = 22, color }: { name: IconName; size?: number
       viewBox="0 0 24 24"
       fill="none"
       stroke={color}
-      strokeWidth={1.9}
+      strokeWidth={stroke}
       strokeLinecap="round"
       strokeLinejoin="round"
       accessibilityElementsHidden

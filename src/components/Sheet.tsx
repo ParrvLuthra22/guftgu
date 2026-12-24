@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { Animated, Easing, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, motion, radius } from '../theme';
@@ -15,10 +15,12 @@ export function Sheet({ visible, children }: Props) {
   const { height: screen } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
   const [sheetHeight, setSheetHeight] = useState(0);
-  const t = useRef(new Animated.Value(visible ? 1 : 0)).current;
+  const [t] = useState(() => new Animated.Value(visible ? 1 : 0));
+
+  // Showing: mount now, so there is something to animate. Hiding: stay mounted until the exit finishes.
+  if (visible && !mounted) setMounted(true);
 
   useEffect(() => {
-    if (visible) setMounted(true);
     const run = Animated.timing(t, {
       toValue: visible ? 1 : 0,
       duration: visible ? motion.sheet : 220,

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, StyleProp, View, ViewStyle } from 'react-native';
 import { motion } from '../theme';
+import { useLatest } from '../useLatest';
 import { useReduceMotion } from '../useReduceMotion';
 
 // One waveform for the whole app, in three modes:
@@ -102,24 +103,25 @@ function LiveWave({ level, active = true, bars = 40, height, barWidth, color }: 
 
   // Keep the newest level in a ref and sample it on a steady beat. If we pushed a bar only
   // when the number changed, silence would freeze the picture instead of scrolling.
-  const latest = useRef(level);
-  latest.current = level;
+  const latest = useLatest(level);
 
   useEffect(() => {
-    if (!active || reduce) {
-      setValues(idle);
-      return;
-    }
+    if (!active || reduce) return;
     const id = setInterval(() => {
       const v = Math.min(1, Math.max(0, latest.current));
       setValues((old) => [...old.slice(1), v]);
     }, 80);
-    return () => clearInterval(id);
-  }, [active, reduce, idle]);
+    return () => {
+      clearInterval(id);
+      setValues(idle); // start from a flat line next time
+    };
+  }, [active, reduce, idle, latest]);
+
+  const shown = active && !reduce ? values : idle;
 
   return (
     <View style={{ height, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-      {values.map((v, i) => (
+      {shown.map((v, i) => (
         <View key={i} style={bar(barWidth, (MIN_BAR + (1 - MIN_BAR) * v) * height, color)} />
       ))}
     </View>
@@ -145,11 +147,10 @@ function CutoffWave(p: Extract<WaveformProps, { mode: 'cutoff' }>) {
   const n = heights.length;
   const animateIn = grow && !reduce;
 
-  const pulse = useRef(new Animated.Value(0)).current;
-  const progress = useRef(new Animated.Value(animateIn ? 0 : 1)).current;
-  const dotFade = useRef(new Animated.Value(animateIn ? 0 : 1)).current;
-  const onGrown = useRef(p.onGrown);
-  onGrown.current = p.onGrown;
+  const [pulse] = useState(() => new Animated.Value(0));
+  const [progress] = useState(() => new Animated.Value(animateIn ? 0 : 1));
+  const [dotFade] = useState(() => new Animated.Value(animateIn ? 0 : 1));
+  const onGrown = useLatest(p.onGrown);
 
   // Entrance: bars grow in one after another, then the dots appear.
   useEffect(() => {
@@ -166,7 +167,7 @@ function CutoffWave(p: Extract<WaveformProps, { mode: 'cutoff' }>) {
     ]);
     entrance.start(({ finished }) => finished && onGrown.current?.());
     return () => entrance.stop();
-  }, [grow, reduce, growMs, progress, dotFade]);
+  }, [grow, reduce, growMs, progress, dotFade, onGrown]);
 
   // Idle movement. Stopping the loop leaves every bar exactly where it was: that is "stops dead".
   useEffect(() => {
