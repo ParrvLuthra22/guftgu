@@ -60,6 +60,7 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
   const lastEnd = useRef<number | null>(null);
   const beginTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const quietTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const stopWaiters = useRef<(() => void)[]>([]);
   const lastVolume = useRef(0);
 
   // Development builds only: a text record of every event, for the "Copy log" button.
@@ -196,6 +197,7 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
     if (!wanted.current) {
       stopQuiet();
       setState('stopped');
+      stopWaiters.current.splice(0).forEach((done) => done());
       return;
     }
     const ranMs = runStart.current ? Date.now() - runStart.current : 0;
@@ -245,6 +247,22 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
     Speech.stop();
   }, [record]);
 
+  // Starts listening again after a pause or a problem, keeping everything heard so far.
+  const resume = useCallback(() => {
+    clearTimeout(beginTimer.current);
+    wanted.current = true;
+    fatal.current = false;
+    history.current = noRestarts; // a fresh allowance of restarts
+    lastEnd.current = null; // a pause is not a restart gap
+    record('START', undefined, 'resumed');
+    setError(null);
+    setRestarts(0);
+    setState('starting');
+    begin();
+  }, [begin, record]);
+
+  const getText = useCallback(() => fullText(merged.current), []);
+
   // Lets a screen write its own line in the log (for example a button press).
   const mark = useCallback((kind: LogKind, note: string) => record(kind, undefined, note), [record]);
 
@@ -258,6 +276,21 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
     setState((s) => (s === 'restarting' || s === 'starting' ? 'stopped' : s));
     Speech.stop(); // the last words arrive as a final result, then "end"
   }, [stopQuiet, record]);
+
+  // Stops, and resolves once the last words have arrived (or after 1.5 s, whichever is first), so the
+  // caller can read the finished transcript.
+  const stopAndWait = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 1500);
+        stopWaiters.current.push(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+        stop();
+      }),
+    [stop],
+  );
 
   useEffect(
     () => () => {
@@ -288,6 +321,9 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
     quiet,
     start,
     stop,
+    stopAndWait,
+    resume,
+    getText,
     forceRestart,
     mark,
     getLog,

@@ -192,6 +192,7 @@ export const newWatch = (): Watch => ({ firstWordsAt: null, armed: null, dropped
 
 export type Tick = {
   watch: Watch;
+  heard?: Hit; // a vague phrase was just noticed and the delay has started (for the development log)
   fire?: Hit; // cut in now
   nextAt?: number; // call tick again at this time if nothing else happens first
 };
@@ -215,8 +216,9 @@ export function tick(w: Watch, now: number, text: string, patienceMs: number): T
   }
   if (!hit) return { watch: { ...w, firstWordsAt, armed: null, dropped } };
 
-  const armed = w.armed?.key === hit.key ? w.armed : { key: hit.key, since: now };
+  const isNew = w.armed?.key !== hit.key;
+  const armed = isNew ? { key: hit.key, since: now } : w.armed!;
   const at = Math.max(armed.since + patienceMs, firstWordsAt + GRACE_MS);
-  if (now >= at) return { watch: { firstWordsAt, armed: null, dropped, fired: true }, fire: hit };
-  return { watch: { ...w, firstWordsAt, armed, dropped }, nextAt: at };
+  if (now >= at) return { watch: { firstWordsAt, armed: null, dropped, fired: true }, heard: isNew ? hit : undefined, fire: hit };
+  return { watch: { ...w, firstWordsAt, armed, dropped }, heard: isNew ? hit : undefined, nextAt: at };
 }

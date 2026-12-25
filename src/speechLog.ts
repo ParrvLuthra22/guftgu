@@ -2,7 +2,7 @@
 // read off the page instead of guessed. It exists only in development builds, lives in memory only,
 // and leaves the phone only if you tap "Copy log" and paste it yourself.
 
-export type LogKind = 'START' | 'AUDIO' | 'LIVE' | 'FINAL' | 'END' | 'RESTART' | 'FORCE' | 'GAP' | 'MERGE' | 'ERROR' | 'HAPTICS' | 'KNOCK' | 'STOP';
+export type LogKind = 'START' | 'AUDIO' | 'LIVE' | 'FINAL' | 'END' | 'RESTART' | 'FORCE' | 'GAP' | 'MERGE' | 'ERROR' | 'HAPTICS' | 'KNOCK' | 'STOP' | 'HEARD' | 'FIRED' | 'HAPTIC';
 export type LogEntry = { at: number; kind: LogKind; run: number; text?: string; note?: string };
 
 export const MAX_LOG_ENTRIES = 4000;
