@@ -1,5 +1,6 @@
 import { ExpoSpeechRecognitionModule as Speech, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { allowHapticsDuringRecording } from '../modules/guftgu-audio';
 import { classifyError, nextRestart, noRestarts, normaliseVolume, RestartHistory, SpeechError } from './speechErrors';
 import { useLatest } from './useLatest';
 
@@ -115,6 +116,11 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
   });
 
   useSpeechRecognitionEvent('audiostart', () => {
+    // The microphone session is live (again). iOS mutes haptics while recording unless told not to,
+    // and the setting can be lost whenever the session is rebuilt, so it is re-applied on every start.
+    allowHapticsDuringRecording().then((r) => {
+      if (!r.ok) console.warn('[speech] could not keep haptics on while recording:', r.reason);
+    });
     runStart.current = Date.now();
     run.current += 1;
     if (lastEnd.current !== null) {
