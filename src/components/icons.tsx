@@ -9,6 +9,8 @@ const paths = {
     </>
   ),
   back: <Path d="M15 5l-7 7 7 7" />,
+  close: <Path d="M6 6l12 12M18 6L6 18" />,
+  pause: <Path d="M9 5.5v13M15 5.5v13" />,
   phone: (
     <>
       <Rect x={7} y={3} width={10} height={18} rx={2.5} />
