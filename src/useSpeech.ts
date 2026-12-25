@@ -2,6 +2,8 @@ import { ExpoSpeechRecognitionModule as Speech, useSpeechRecognitionEvent } from
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { allowHapticsDuringRecording } from '../modules/guftgu-audio';
 import { classifyError, nextRestart, noRestarts, normaliseVolume, RestartHistory, SpeechError } from './speechErrors';
+import { formatLog, LogEntry, LogKind, MAX_LOG_ENTRIES } from './speechLog';
+import { empty, fullText, onEnd, onResult as onResult_, Transcript } from './transcript';
 import { useLatest } from './useLatest';
 
 // Live speech to text, on the phone only. This hook is the one place that talks to the speech library.
@@ -9,6 +11,8 @@ import { useLatest } from './useLatest';
 //   - iOS ends a recognition task about every minute, so we start a new one straight away
 //   - errors arrive as strings, so we turn them into typed ones
 //   - each restart leaves a gap in the audio, so we measure every gap
+//   - interim, final and end-of-task text arrive separately, so transcript.ts merges them without
+//     losing or doubling a word
 // It never asks for permission (the microphone screen does that) and never sends audio anywhere:
 // requiresOnDeviceRecognition is always on, and iOS answers "not-allowed" instead of using the network.
 
@@ -32,8 +36,7 @@ const LOUD = 0.3; // volume (0 to 1) that counts as "someone is talking"
 export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}) {
   const [state, setState] = useState<SpeechState>('idle');
   const [lang, setLang] = useState(FIRST_LANG);
-  const [live, setLive] = useState(''); // what the current task has heard so far, still changing
-  const [finals, setFinals] = useState<string[]>([]); // text the recogniser has finished with
+  const [transcript, setTranscript] = useState<Transcript>(empty); // merged text, see transcript.ts
   const [volume, setVolume] = useState(0); // 0 to 1
   const [error, setError] = useState<SpeechError | null>(null);
   const [restarts, setRestarts] = useState(0);
@@ -51,11 +54,29 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
   const fallbackPending = useRef(false);
   const run = useRef(0);
   const runStart = useRef(0);
-  const liveText = useRef('');
+  const merged = useRef<Transcript>(empty); // the same transcript, readable inside event handlers
+  const startedAt = useRef(0);
+  const entries = useRef<LogEntry[]>([]);
   const lastEnd = useRef<number | null>(null);
   const beginTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const quietTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const lastVolume = useRef(0);
+
+  // Development builds only: a text record of every event, for the "Copy log" button.
+  const record = useCallback((kind: LogKind, text?: string, note?: string) => {
+    if (!__DEV__) return;
+    if (entries.current.length >= MAX_LOG_ENTRIES) entries.current.shift();
+    entries.current.push({ at: Date.now(), kind, run: run.current, text, note });
+  }, []);
+
+  const apply = useCallback(
+    (step: { state: Transcript; note?: string }) => {
+      merged.current = step.state;
+      setTranscript(step.state);
+      if (step.note) record('MERGE', undefined, step.note);
+    },
+    [record],
+  );
 
   const poke = useCallback(() => {
     clearTimeout(quietTimer.current);
@@ -100,15 +121,6 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
     [stopQuiet],
   );
 
-  const commit = useCallback(
-    (text: string) => {
-      liveText.current = '';
-      setLive('');
-      if (text.trim()) setFinals((f) => [...f, text]);
-    },
-    [],
-  );
-
   useSpeechRecognitionEvent('start', () => {
     if (fatal.current || !wanted.current) return; // you pressed stop before it finished opening
     setState('listening');
@@ -119,14 +131,17 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
     // The microphone session is live (again). iOS mutes haptics while recording unless told not to,
     // and the setting can be lost whenever the session is rebuilt, so it is re-applied on every start.
     allowHapticsDuringRecording().then((r) => {
+      record('HAPTICS', undefined, r.ok ? 'kept on while recording' : `NOT kept on: ${r.reason}`);
       if (!r.ok) console.warn('[speech] could not keep haptics on while recording:', r.reason);
     });
     runStart.current = Date.now();
     run.current += 1;
+    record('AUDIO', undefined, 'microphone open');
     if (lastEnd.current !== null) {
       const gap = Date.now() - lastEnd.current;
       lastEnd.current = null;
       setGaps((g) => [...g, gap]);
+      record('GAP', undefined, `${gap} ms without a microphone`);
     }
   });
 
@@ -136,14 +151,11 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
 
   useSpeechRecognitionEvent('result', (e) => {
     const text = e.results[0]?.transcript ?? '';
-    if (text !== liveText.current) poke();
+    const startMs = e.results[0]?.segments?.[0]?.startTimeMillis;
+    if (text !== merged.current.live) poke();
+    record(e.isFinal ? 'FINAL' : 'LIVE', text, startMs === undefined ? undefined : `starts ${Math.round(startMs)} ms into the audio`);
     onResult.current?.({ text, isFinal: e.isFinal, run: run.current });
-    if (e.isFinal) {
-      commit(text);
-    } else {
-      liveText.current = text;
-      setLive(text);
-    }
+    apply(onResult_(merged.current, { run: run.current, text, isFinal: e.isFinal, at: Date.now(), startMs }));
   });
 
   useSpeechRecognitionEvent('volumechange', (e) => {
@@ -157,6 +169,7 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
 
   useSpeechRecognitionEvent('error', (e) => {
     const err = classifyError(e.error, e.message);
+    record('ERROR', undefined, `${e.error}: ${e.message}${err ? '' : ' (ignored)'}`);
     if (!err) return;
     // No offline model for en-IN? Try en-US offline, once. Still never the network.
     if ((err.kind === 'on-device-unavailable' || err.kind === 'language') && !triedFallback.current && wanted.current) {
@@ -172,8 +185,9 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
 
   useSpeechRecognitionEvent('end', () => {
     if (lastEnd.current === null) lastEnd.current = Date.now();
+    record('END');
     // Words the recogniser never finalised are kept, not dropped.
-    if (liveText.current.trim()) commit(liveText.current);
+    apply(onEnd(merged.current, run.current));
     if (fatal.current) return;
     if (fallbackPending.current) {
       fallbackPending.current = false; // the language retry is already scheduled
@@ -191,6 +205,7 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
       return;
     }
     history.current = next.history;
+    record('RESTART', undefined, `#${next.history.restarts} after a ${ranMs} ms run, waiting ${next.delayMs} ms`);
     setRestarts(next.history.restarts);
     setState('restarting');
     scheduleBegin(next.delayMs);
@@ -206,29 +221,32 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
     langRef.current = FIRST_LANG;
     run.current = 0;
     runStart.current = 0;
-    liveText.current = '';
+    merged.current = empty;
     lastEnd.current = null;
     lastVolume.current = 0;
+    startedAt.current = Date.now();
+    entries.current = [];
+    record('START', undefined, `${FIRST_LANG}, on-device only`);
     setLang(FIRST_LANG);
-    setLive('');
-    setFinals([]);
+    setTranscript(empty);
     setVolume(0);
     setError(null);
     setRestarts(0);
     setGaps([]);
     setState('starting');
     begin();
-  }, [begin]);
+  }, [begin, record]);
 
   const stop = useCallback(() => {
     wanted.current = false;
+    record('STOP', undefined, 'you pressed stop');
     clearTimeout(beginTimer.current);
     stopQuiet();
     setVolume(0);
     // Mid-restart there is nothing running to stop, and no "end" will come.
     setState((s) => (s === 'restarting' || s === 'starting' ? 'stopped' : s));
     Speech.stop(); // the last words arrive as a final result, then "end"
-  }, [stopQuiet]);
+  }, [stopQuiet, record]);
 
   useEffect(
     () => () => {
@@ -240,5 +258,25 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
     [],
   );
 
-  return { state, lang, live, finals, volume, error, restarts, gaps, quiet, start, stop };
+  // The whole log as text, for "Copy log". Empty outside development builds.
+  const getLog = useCallback(
+    () => (__DEV__ ? formatLog(entries.current, startedAt.current, `Guftgu speech log, started ${new Date(startedAt.current).toISOString()}`) : ''),
+    [],
+  );
+
+  return {
+    state,
+    lang,
+    text: fullText(transcript), // everything said, merged
+    live: transcript.live, // the part still changing
+    finals: transcript.pieces.map((p) => p.text), // the finished parts
+    volume,
+    error,
+    restarts,
+    gaps,
+    quiet,
+    start,
+    stop,
+    getLog,
+  };
 }

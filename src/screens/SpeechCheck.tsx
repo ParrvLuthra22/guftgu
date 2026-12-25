@@ -1,5 +1,7 @@
+import * as Clipboard from 'expo-clipboard';
 import { useKeepAwake } from 'expo-keep-awake';
 import * as Haptics from 'expo-haptics';
+import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Button } from '../components/Button';
 import { Txt } from '../components/Text';
@@ -12,11 +14,19 @@ import { useSpeech } from '../useSpeech';
 export function SpeechCheck({ onBack }: { onBack: () => void }) {
   useKeepAwake(undefined, { suppressDeactivateWarnings: true });
   const s = useSpeech();
+  const [copied, setCopied] = useState('');
   const running = s.state === 'starting' || s.state === 'listening' || s.state === 'restarting';
 
   const knock = async () => {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
     setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {}), 110);
+  };
+
+  // Text only, to the clipboard, on this phone. Nothing is sent anywhere.
+  const copyLog = async () => {
+    const log = s.getLog();
+    await Clipboard.setStringAsync(log);
+    setCopied(`Copied ${log.split('\n').length - 1} log lines`);
   };
 
   const label = { color: colors.muted, fontSize: 13, fontWeight: '600' as const };
@@ -48,6 +58,11 @@ export function SpeechCheck({ onBack }: { onBack: () => void }) {
       )}
 
       <View style={{ gap: 4 }}>
+        <Txt style={label}>Everything said, merged</Txt>
+        <Txt style={{ minHeight: 22 }}>{s.text}</Txt>
+      </View>
+
+      <View style={{ gap: 4 }}>
         <Txt style={label}>Hearing now</Txt>
         <Txt style={{ color: colors.amber, minHeight: 22 }}>{s.live}</Txt>
       </View>
@@ -59,6 +74,12 @@ export function SpeechCheck({ onBack }: { onBack: () => void }) {
             {i + 1}. {t}
           </Txt>
         ))}
+      </View>
+
+      <View style={{ gap: 6 }}>
+        <Txt style={label}>Log</Txt>
+        <Button label="Copy log" variant="secondary" onPress={copyLog} />
+        <Txt style={{ color: colors.muted, fontSize: 13 }}>{copied || 'Every event, as text. Paste it into a message to me.'}</Txt>
       </View>
 
       <View style={{ gap: 6 }}>
