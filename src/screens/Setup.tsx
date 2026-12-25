@@ -3,11 +3,11 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Mode, modes } from '../session';
 import { colors, fonts } from '../theme';
-import { Button, Heading, Rule, T, TopBar } from '../ui';
+import { Button, Heading, LinkButton, Rule, T, TopBar } from '../ui';
 
-type Props = { mode: Mode; setMode: (m: Mode) => void; onStart: () => void; onClose: () => void };
+type Props = { mode: Mode; setMode: (m: Mode) => void; onStart: () => void; onDemo: () => void; onClose: () => void };
 
-export function Setup({ mode, setMode, onStart, onClose }: Props) {
+export function Setup({ mode, setMode, onStart, onDemo, onClose }: Props) {
   const [text, setText] = useState('An app for booking small events near you.');
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
@@ -58,10 +58,12 @@ export function Setup({ mode, setMode, onStart, onClose }: Props) {
                 color: colors.text, fontFamily: fonts.regular, fontSize: 17, lineHeight: 24, textAlignVertical: 'top',
               }}
             />
-            <T style={{ fontSize: 15, color: colors.muted }}>This version plays a sample pitch.</T>
           </View>
         </View>
-        <Button label="Start, 3 minutes" onPress={onStart} />
+        <View style={{ gap: 6 }}>
+          <Button label="Start" onPress={onStart} />
+          <LinkButton label="Try the demo" onPress={onDemo} />
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );

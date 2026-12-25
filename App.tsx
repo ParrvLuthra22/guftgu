@@ -8,23 +8,28 @@ import { Txt } from './src/components/Text';
 import { markOpeningDone, readOpeningDone } from './src/opening';
 import { checkAccess } from './src/permissions';
 import { Home } from './src/screens/Home';
+import { LiveResult } from './src/screens/LiveResult';
 import { Ask } from './src/screens/opening/Ask';
 import { Launch } from './src/screens/opening/Launch';
 import { Microphone } from './src/screens/opening/Microphone';
 import { Moment } from './src/screens/opening/Moment';
+import { Practise } from './src/screens/Practise';
 import { History, Transcript, Verdict } from './src/screens/Review';
 import { Setup } from './src/screens/Setup';
 import { SpeechCheck } from './src/screens/SpeechCheck';
 import { Talk } from './src/screens/Talk';
 import { daily, Mode, pitch, Result, Script } from './src/session';
 import { colors } from './src/theme';
+import { PracticeResult } from './src/usePractice';
 
 // Keep the system launch screen up until we know whether this is the first run.
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 type Opening = 'launch' | 'moment' | 'ask' | 'microphone';
-type Screen = Opening | 'speechcheck' | 'home' | 'setup' | 'talk' | 'verdict' | 'transcript' | 'history';
+type Screen = Opening | 'practise' | 'liveResult' | 'speechcheck' | 'home' | 'setup' | 'talk' | 'verdict' | 'transcript' | 'history';
 const isOpening = (s: Screen): s is Opening => s === 'launch' || s === 'moment' || s === 'ask' || s === 'microphone';
+// These screens handle the safe area themselves and fade in on their own.
+const ownsScreen = (s: Screen) => isOpening(s) || s === 'practise' || s === 'liveResult';
 
 export default function App() {
   return (
@@ -42,6 +47,9 @@ function Root() {
   const [script, setScript] = useState<Script>(daily);
   const [mode, setMode] = useState<Mode>('direct');
   const [result, setResult] = useState<Result | null>(null);
+  const [session, setSession] = useState(0); // a new number is a new live session, so nothing carries over
+  const [live, setLive] = useState<PracticeResult | null>(null);
+  const [micBackTo, setMicBackTo] = useState<'ask' | 'home'>('ask'); // where the microphone screen's back button goes
 
   useEffect(() => {
     readOpeningDone().then((done) => setFirstRun(!done));
@@ -57,16 +65,31 @@ function Root() {
     go('talk');
   };
 
-  // The practising screen is not built yet, so for now finishing the opening lands on Home.
-  const finishOpening = (next: Screen = 'home') => {
+  const practise = () => {
+    setSession((n) => n + 1);
+    go('practise');
+  };
+
+  const finishOpening = (next: 'home' | 'practise' = 'home') => {
     markOpeningDone();
-    go(next);
+    if (next === 'practise') practise();
+    else go('home');
+  };
+
+  // Starts a live session if the phone already allows it. Otherwise the microphone screen asks, or
+  // explains why it was refused, and carries on to the session once it is allowed.
+  const startLive = async () => {
+    const access = await checkAccess();
+    if (access.state === 'ready') return practise();
+    setMicBackTo('home');
+    go('microphone');
   };
 
   const tapAndTalk = async () => {
     const access = await checkAccess();
-    if (access.state === 'ready') finishOpening();
-    else go('microphone'); // either ask for permission, or explain why it was refused
+    if (access.state === 'ready') return finishOpening('practise');
+    setMicBackTo('ask');
+    go('microphone');
   };
 
   const showLaunch = firstRun !== null && (screen === 'launch' || launchUnder);
@@ -85,13 +108,13 @@ function Root() {
 
       {screen !== 'launch' && (
         // Opening screens each fade in. The rest of the app fades in once, when you arrive from the opening.
-        <Enter key={isOpening(screen) ? screen : 'app'} onEntered={() => setLaunchUnder(false)}>
+        <Enter key={ownsScreen(screen) ? `${screen}${session}` : 'app'} onEntered={() => setLaunchUnder(false)}>
           {screen === 'moment' && <Moment onNext={() => go('ask')} />}
           {screen === 'ask' && <Ask onTalk={tapAndTalk} onLook={() => finishOpening()} />}
           {screen === 'microphone' && (
             <Microphone
-              onBack={() => go('ask')}
-              onGranted={() => finishOpening()}
+              onBack={() => go(micBackTo)}
+              onGranted={() => finishOpening('practise')}
               onDemo={() => {
                 markOpeningDone();
                 start(daily);
@@ -99,11 +122,27 @@ function Root() {
             />
           )}
 
-          {!isOpening(screen) && (
+          {screen === 'practise' && (
+            <Practise
+              mode={mode}
+              onClose={() => go('home')}
+              onFinish={(r) => {
+                setLive(r);
+                go('liveResult');
+              }}
+              onDemo={() => {
+                markOpeningDone();
+                start(daily);
+              }}
+            />
+          )}
+          {screen === 'liveResult' && live && <LiveResult result={live} onAgain={() => startLive()} onDone={() => go('home')} />}
+
+          {!ownsScreen(screen) && (
             <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg, paddingHorizontal: 24, paddingBottom: 8 }}>
-              {screen === 'home' && <Home onStart={() => start(daily)} onSetup={() => setScreen('setup')} onHistory={() => setScreen('history')} onSpeechCheck={() => setScreen('speechcheck')} />}
+              {screen === 'home' && <Home onStart={startLive} onDemo={() => start(daily)} onSetup={() => setScreen('setup')} onHistory={() => setScreen('history')} onSpeechCheck={() => setScreen('speechcheck')} />}
               {screen === 'speechcheck' && <SpeechCheck onBack={() => setScreen('home')} />}
-              {screen === 'setup' && <Setup mode={mode} setMode={setMode} onStart={() => start(pitch)} onClose={() => setScreen('home')} />}
+              {screen === 'setup' && <Setup mode={mode} setMode={setMode} onStart={startLive} onDemo={() => start(pitch)} onClose={() => setScreen('home')} />}
               {screen === 'talk' && (
                 <Talk
                   script={script}
