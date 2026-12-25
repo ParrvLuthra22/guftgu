@@ -137,14 +137,48 @@ function runUntilFire(first: [number, string], later: [number, string][], patien
 }
 
 test('nothing fires in the first 6 seconds after the first recognised words', () => {
-  const r = runUntilFire([1000, 'great traction'], [], patience.relentless);
+  // Heard 4.5 seconds in (inside the last 2 seconds of the grace period): it waits until 6 seconds.
+  const r = runUntilFire([1000, 'hello there'], [[5500, 'hello there great traction']], patience.relentless);
   assert.equal(r?.t, 1000 + GRACE_MS);
 });
 
+test('a phrase heard earlier than the last 2 seconds of the grace period is dropped for good', () => {
+  // Heard 2 seconds in. It must never fire, not at 6 seconds, not later with the same text.
+  const r = runUntilFire([1000, 'hello there'], [[3000, 'hello there great traction'], [20000, 'hello there great traction and then some']], patience.relentless);
+  assert.equal(r, null);
+});
+
+test('a dropped phrase does not stop the same phrase, said again, from firing', () => {
+  const r = runUntilFire(
+    [1000, 'hello there'],
+    [
+      [3000, 'hello there great traction'],
+      [12000, 'hello there great traction and again great traction'],
+    ],
+    patience.relentless,
+  );
+  assert.equal(r?.t, 12000);
+});
+
+test('the late window starts exactly 4 seconds in', () => {
+  const justEarly = runUntilFire([1000, 'hello'], [[4999, 'hello great traction']], patience.relentless);
+  assert.equal(justEarly, null);
+  const justLate = runUntilFire([1000, 'hello'], [[5000, 'hello great traction']], patience.relentless);
+  assert.equal(justLate?.t, 7000);
+});
+
 test('the 6 seconds start at the first words, not at Start', () => {
-  // Start was at 0. The first words are at 20000. A phrase at 21000 must wait until 26000.
-  const r = runUntilFire([20000, 'hello there'], [[21000, 'hello there great traction']], patience.relentless);
-  assert.equal(r?.t, 26000);
+  // Start was at 0. The first words are at 20000. A phrase at 21000 is early and is dropped.
+  const early = runUntilFire([20000, 'hello there'], [[21000, 'hello there great traction']], patience.relentless);
+  assert.equal(early, null);
+  // A phrase at 25000 is in the last 2 seconds, so it waits for 26000.
+  const late = runUntilFire([20000, 'hello there'], [[25000, 'hello there great traction']], patience.relentless);
+  assert.equal(late?.t, 26000);
+});
+
+test('a phrase heard in the late window still waits out the patience delay if that is longer', () => {
+  const r = runUntilFire([1000, 'hello there'], [[6500, 'hello there great traction']], patience.gentle);
+  assert.equal(r?.t, 6500 + 1600);
 });
 
 test('after the grace period the phrase waits out the patience delay', () => {
@@ -217,6 +251,7 @@ test('no words yet means no clock yet', () => {
 
 test('the sample sentence from the design fires on its earliest phrase after the grace period', () => {
   const text = "people love it and we're saying great traction";
-  const r = runUntilFire([1000, text], [], patience.direct);
+  const r = runUntilFire([1000, 'hello'], [[5500, `hello ${text}`]], patience.direct);
   assert.equal(r?.fire, 'love');
+  assert.equal(r?.t, 7000);
 });

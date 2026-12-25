@@ -120,6 +120,7 @@ export const hasNumber = (text: string) => {
 
 export type Hit = {
   id: string;
+  key: string; // the phrase and which time it was said ("traction#0", "traction#1"), to tell repeats apart
   question: string;
   demand: string;
   startsClaim: boolean;
@@ -141,6 +142,7 @@ function allHits(words: Word[]): Hit[] {
         const count = m[0].split(' ').length;
         hits.push({
           id: p.id,
+          key: '',
           question: p.question,
           demand: p.demand,
           startsClaim: p.startsClaim,
@@ -151,7 +153,13 @@ function allHits(words: Word[]): Hit[] {
       }
     }
   }
-  return hits.sort((a, b) => a.start - b.start);
+  hits.sort((a, b) => a.start - b.start);
+  const seen: Record<string, number> = {};
+  for (const h of hits) {
+    const n = (seen[h.id] = (seen[h.id] ?? -1) + 1);
+    h.key = `${h.id}#${n}`;
+  }
+  return hits;
 }
 
 // A phrase is excused by a number: just before it (unless it starts a new claim), or anywhere after
@@ -163,22 +171,24 @@ function excused(words: Word[], h: Hit): boolean {
   return false;
 }
 
-// The first vague phrase in the text that no number excuses, or null.
-export function findVague(text: string): Hit | null {
+// The first vague phrase in the text that no number excuses and that is not in `ignore`, or null.
+export function findVague(text: string, ignore: readonly string[] = []): Hit | null {
   const words = toWords(text);
-  return allHits(words).find((h) => !excused(words, h)) ?? null;
+  return allHits(words).find((h) => !excused(words, h) && !ignore.includes(h.key)) ?? null;
 }
 
 // ---- When to cut in ------------------------------------------------------------------------------
 
 export const GRACE_MS = 6000; // no interruption until this long after your first recognised words
+export const LATE_GRACE_MS = 2000; // a phrase heard in the last part of the grace period waits for it to end; an earlier one is dropped
 
 export type Watch = {
   firstWordsAt: number | null; // when the first words were recognised, not when you pressed Start
-  armed: { id: string; since: number } | null; // a phrase we are waiting on
+  armed: { key: string; since: number } | null; // a phrase we are waiting on
+  dropped: string[]; // phrases heard too early in the grace period. They never fire, even once it is over.
   fired: boolean; // one interruption per session
 };
-export const newWatch = (): Watch => ({ firstWordsAt: null, armed: null, fired: false });
+export const newWatch = (): Watch => ({ firstWordsAt: null, armed: null, dropped: [], fired: false });
 
 export type Tick = {
   watch: Watch;
@@ -194,11 +204,19 @@ export function tick(w: Watch, now: number, text: string, patienceMs: number): T
   const firstWordsAt = w.firstWordsAt ?? (toWords(text).length ? now : null);
   if (firstWordsAt === null) return { watch: { ...w, firstWordsAt } };
 
-  const hit = findVague(text);
-  if (!hit) return { watch: { ...w, firstWordsAt, armed: null } };
+  // Heard in the first 4 seconds of the grace period: too early to be fair, so it is dropped for good.
+  // Heard in the last 2 seconds: it waits, and can fire when the grace period ends.
+  const early = now < firstWordsAt + GRACE_MS - LATE_GRACE_MS;
+  let dropped = w.dropped;
+  let hit = findVague(text, dropped);
+  while (hit && early) {
+    dropped = [...dropped, hit.key];
+    hit = findVague(text, dropped);
+  }
+  if (!hit) return { watch: { ...w, firstWordsAt, armed: null, dropped } };
 
-  const armed = w.armed?.id === hit.id ? w.armed : { id: hit.id, since: now };
+  const armed = w.armed?.key === hit.key ? w.armed : { key: hit.key, since: now };
   const at = Math.max(armed.since + patienceMs, firstWordsAt + GRACE_MS);
-  if (now >= at) return { watch: { firstWordsAt, armed: null, fired: true }, fire: hit };
-  return { watch: { ...w, firstWordsAt, armed }, nextAt: at };
+  if (now >= at) return { watch: { firstWordsAt, armed: null, dropped, fired: true }, fire: hit };
+  return { watch: { ...w, firstWordsAt, armed, dropped }, nextAt: at };
 }
