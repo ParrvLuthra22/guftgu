@@ -17,9 +17,16 @@ export function SpeechCheck({ onBack }: { onBack: () => void }) {
   const [copied, setCopied] = useState('');
   const running = s.state === 'starting' || s.state === 'listening' || s.state === 'restarting';
 
+  // Two heavy taps 110 ms apart, like the interruption. Every press goes in the log. iOS says "done"
+  // even if it swallowed the tap, so the log records what we asked for, and you note what you felt.
   const knock = async () => {
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
-    setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {}), 110);
+    s.mark('KNOCK', `pressed while ${s.state}, volume ${s.volume.toFixed(2)}`);
+    const tap = (n: number) =>
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy)
+        .then(() => s.mark('KNOCK', `tap ${n} requested`))
+        .catch((e) => s.mark('KNOCK', `tap ${n} failed: ${e instanceof Error ? e.message : String(e)}`));
+    await tap(1);
+    setTimeout(() => tap(2), 110);
   };
 
   // Text only, to the clipboard, on this phone. Nothing is sent anywhere.
@@ -36,6 +43,7 @@ export function SpeechCheck({ onBack }: { onBack: () => void }) {
       <Txt style={{ color: colors.muted }}>Development only. Speak, and watch.</Txt>
 
       <Button label={running ? 'Stop' : 'Start listening'} variant={running ? 'secondary' : 'primary'} onPress={running ? s.stop : s.start} />
+      {__DEV__ && <Button label="Force restart" variant="secondary" disabled={s.state !== 'listening'} onPress={s.forceRestart} />}
 
       <View style={{ gap: 4 }}>
         <Txt style={label}>State</Txt>

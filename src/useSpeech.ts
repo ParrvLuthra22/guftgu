@@ -237,6 +237,17 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
     begin();
   }, [begin, record]);
 
+  // Development tool. Ends the current recognition task the way iOS does when it finishes one (a
+  // final result, then "end") while you stay "wanted", so the normal restart path takes over.
+  const forceRestart = useCallback(() => {
+    if (!wanted.current || fatal.current) return;
+    record('FORCE', undefined, 'forced restart: stopping this task, you stay in listening mode');
+    Speech.stop();
+  }, [record]);
+
+  // Lets a screen write its own line in the log (for example a button press).
+  const mark = useCallback((kind: LogKind, note: string) => record(kind, undefined, note), [record]);
+
   const stop = useCallback(() => {
     wanted.current = false;
     record('STOP', undefined, 'you pressed stop');
@@ -277,6 +288,8 @@ export function useSpeech(options: { onResult?: (r: SpeechResult) => void } = {}
     quiet,
     start,
     stop,
+    forceRestart,
+    mark,
     getLog,
   };
 }
